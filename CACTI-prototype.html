@@ -1083,16 +1083,22 @@ function icon(name, size = 20, cls = '') {
 /* ---------- state ----------------------------------------------------- */
 /* Everything that can change while someone clicks around. */
 const S = {};
+/* The plant you add and name yourself. It takes Bao’s place on Ana’s shelf, next to
+ * Mimo, Fern and Pip, in every later moment of the story until you start over. */
+let MINE = null;
 function resetState(mode) {
-  // Undo anything a click-through changed in the content (e.g. the name you gave Bao).
+  // Undo anything a click-through changed in the content, except the plant you named.
   const fresh = JSON.parse(JSON.stringify(ORIG));
   for (const k of Object.keys(fresh.PLANTS)) PLANTS[k] = fresh.PLANTS[k];
   for (const k of Object.keys(fresh.MOODS)) MOODS[k] = fresh.MOODS[k];
+  if (mode === 'new') MINE = null;
+  else if (MINE) applyMine();
   for (const k of Object.keys(S)) delete S[k];
   Object.assign(S, {
     mode,                       // 'new' = first-time account, 'story' = a few weeks later
     user: 'Ana',
-    plants: mode === 'new' ? [] : ['mimo', 'fern', 'bao', 'pip'],
+    // Ana always has Mimo, Fern and Pip. The fourth plant is the one you add (Bao until then).
+    plants: mode === 'new' ? ['mimo', 'fern', 'pip'] : ['mimo', 'fern', 'bao', 'pip'],
     status: { mimo: 'thirsty', fern: 'dim', pip: 'happy', bao: mode === 'new' ? 'new' : 'happy' },
     draft: { species: 'pothos', name: '', room: 'Living room', window: 'East', rooms: ['Living room', 'Bedroom', 'Hallway'] },
     pair: { phase: 'search', sensor: 'Sensor 015' },
@@ -1104,6 +1110,13 @@ function resetState(mode) {
     reactions: {},
     storyPhoto: false,
   });
+}
+function applyMine() {
+  const m = MINE, b = PLANTS.bao, n = m.name;
+  Object.assign(b, { name: n, species: m.species, short: m.short, latin: m.latin, room: m.room, spot: m.spot, storyImg: m.img, aboutImg: m.img });
+  const spotLine = /window$/.test(m.spot) ? `${n} likes the ${m.spot.toLowerCase()}.` : `${n} likes its spot.`;
+  b.diary.story = b.diary.story.map((r) => r.map((x) => (x === 'Bao likes the east window.' ? spotLine : typeof x === 'string' ? x.replace(/\bBao\b/g, n) : x)));
+  for (const mood of Object.values(MOODS.bao)) Object.assign(mood, { hero: m.img, sm: m.img, shelf: m.img });
 }
 const P = (pid) => PLANTS[pid];
 const M = (pid) => MOODS[pid][S.status[pid]];
@@ -1644,7 +1657,10 @@ function addPlant() {
     },
   });
   Object.assign(MOODS.bao.new, { hero: s.img, sm: s.img, shelf: s.img });
-  if (!S.plants.includes('bao')) S.plants.push('bao');
+  // Remember it, so every later moment of the story shows your plant, not Bao.
+  MINE = { name, species: s.name, short: cap(s.short), latin: s.latin, room: PLANTS.bao.room, spot: PLANTS.bao.spot, img: s.img };
+  // Your plant takes the fourth place on Ana’s shelf, next to Mimo, Fern and Pip.
+  S.plants = ['mimo', 'fern', 'bao', 'pip'].filter((pid) => pid === 'bao' || S.plants.includes(pid));
   S.status.bao = 'new';
   tab('shelf');
   toast(`${name} is on your shelf`);
@@ -1658,8 +1674,8 @@ function addPlant() {
 SCREENS.home = () => {
   if (!S.plants.length) return homeEmpty();
   const hero = homeHero();
-  /* Figma 575:4376: tapping the calm new-user Home jumps to "A few weeks later",
-   * where Ana has Mimo, Fern, Pip and Bao. The link makes that jump visible. */
+  /* Figma 575:4376: once nothing needs doing on a new account’s Home, tapping it jumps
+   * to "A few weeks later". The link makes that jump visible. */
   const later = S.mode === 'new' && !hero;
   return page({
     time: S.mode === 'new' ? '9:53' : '9:30',
@@ -2008,7 +2024,10 @@ SCREENS.visit = (p) => {
 /* A short story card before switching to Noor’s phone (like Figma’s “A few weeks later”). */
 SCREENS.noorSaysYes = () => interlude('Later that day', 'Noor said yes', 'This is Noor’s phone now. Noor gets the reminders while Ana is away.', () => replace('sitterView'));
 /* Figma: A few weeks later */
-SCREENS.weeksLater = () => interlude('A few weeks later', 'Ana now looks after four plants', 'Mimo, Fern, Pip and Bao. Bao has settled in.', () => replace('lock'));
+SCREENS.weeksLater = () => {
+  const n = esc(P('bao').name);
+  return interlude('A few weeks later', 'Ana now looks after four plants', `Mimo, Fern, Pip and ${n}. ${n} has settled in.`, () => replace('lock'));
+};
 function interlude(kicker, title, sub, next) {
   return `${statusBar('9:45', true)}<button class="interlude" ${on(next)}>
     <span class="il-kicker">${kicker}</span><span class="il-title">${title}</span><span class="il-sub">${sub}</span>
@@ -2018,6 +2037,7 @@ function interlude(kicker, title, sub, next) {
 /* Figma: Noor looks after Ana’s plants */
 SCREENS.sitterView = () => {
   const done = S.sitter.baoDone;
+  const bn = esc(P('bao').name), bim = img(P('bao').aboutImg, { h: 40 });
   return page({
     time: '18:05',
     head: topBar('Until Sat 21 Nov', { back: () => backTo('friends') }),
@@ -2026,8 +2046,8 @@ SCREENS.sitterView = () => {
       <h1 class="h1">Ana’s plants</h1>
       <h3 class="label">To do</h3>
       ${done
-        ? `<div class="todo t-green"><span class="todo-img">${img('bao', { h: 40 })}</span><span class="todo-tx"><b>Bao’s had a drink</b>${pill('Feeling happy', 'leaf', 'green')}<small>Ana can see it in Bao’s diary.</small></span></div>`
-        : `<button class="todo t-ochre" ${on(() => { S.sitter.baoDone = true; refresh(); toast('Thanks, Noor! Ana will hear that Bao’s had a drink.'); })}><span class="todo-img">${img('bao', { h: 40 })}</span><span class="todo-tx"><b>Water Bao</b>${pill('A little thirsty', 'droplet', 'ochre')}<small>About a glass, until a little drips out.</small></span></button>`}
+        ? `<div class="todo t-green"><span class="todo-img">${bim}</span><span class="todo-tx"><b>${bn}’s had a drink</b>${pill('Feeling happy', 'leaf', 'green')}<small>Ana can see it in ${bn}’s diary.</small></span></div>`
+        : `<button class="todo t-ochre" ${on(() => { S.sitter.baoDone = true; refresh(); toast(`Thanks, Noor! Ana will hear that ${P('bao').name}’s had a drink.`); })}><span class="todo-img">${bim}</span><span class="todo-tx"><b>Water ${bn}</b>${pill('A little thirsty', 'droplet', 'ochre')}<small>About a glass, until a little drips out.</small></span></button>`}
       <h3 class="label">All good</h3>
       <div class="allgood">${['mimo', 'pip', 'fern'].map((pid) => `<div class="ag"><span class="ag-img">${img({ mimo: 'mimo_happy_sm', pip: 'pip_sm', fern: 'fern_happy_sm' }[pid], { h: 44 })}</span><span>${P(pid).name}</span></div>`).join('')}</div>
       <p class="checked">${icon('check', 18)}<span>Checked in at ${done ? '18:05' : '18:04'}</span></p>`,
@@ -2075,7 +2095,7 @@ const closeLink = (label = 'Not now') => link(label, () => closeSheet());
 
 /* ---------- Feedback 1: sensor pairing, when and how -------------------- */
 
-/* Opened from Welcome and the empty Home: the whole idea in four steps. */
+/* Opened from Welcome (and the empty Home, if Ana ever has no plants): the whole idea in four steps. */
 SHEETS.howItWorks = () => `
   <div class="sh-hero">${img('sensor', { h: 110, alt: '' })}</div>
   <h2 class="sh-title">How CACTI works</h2>
@@ -2384,8 +2404,8 @@ SHEETS.expert = (p) => {
 SHEETS.sitter = () => {
   const st = S.sitter;
   const f = FRIENDS[st.friend];
-  const pls = ['mimo', 'pip', 'fern', 'bao'];
-  const imgs = { mimo: 'mimo_happy_sm', pip: 'pip_sm', fern: 'fern_dim_sm', bao: 'bao' };
+  const pls = ['mimo', 'pip', 'fern', 'bao'].filter((k) => S.plants.includes(k));
+  const imgs = { mimo: 'mimo_happy_sm', pip: 'pip_sm', fern: 'fern_dim_sm', bao: P('bao').aboutImg };
   const any = pls.some((k) => st.plants[k]);
   return `
     <h2 class="sh-title">Who’s looking after your plants?</h2>
@@ -2464,7 +2484,7 @@ SHEETS.storybook = (p) => {
 SHEETS.tellAna = () => `
   <h2 class="sh-title">Tell Ana</h2>
   <p class="sh-sub">Ana gets this right away, with today’s readings.</p>
-  <div class="chips">${['A leaf turned yellow', 'Bao looks droopy', 'Something else'].map((t, i) => `<button class="chip${i === 0 ? ' chip-on' : ''}" ${on((e, b) => { $$('.chip', b.parentNode).forEach((c) => c.classList.remove('chip-on')); b.classList.add('chip-on'); })}>${t}</button>`).join('')}</div>
+  <div class="chips">${['A leaf turned yellow', `${esc(P('bao').name)} looks droopy`, 'Something else'].map((t, i) => `<button class="chip${i === 0 ? ' chip-on' : ''}" ${on((e, b) => { $$('.chip', b.parentNode).forEach((c) => c.classList.remove('chip-on')); b.classList.add('chip-on'); })}>${t}</button>`).join('')}</div>
   <label class="area"><span class="sr-only">Message</span><textarea rows="2" placeholder="Anything else? (optional)"></textarea></label>
   ${sheetActions(closeLink('Cancel'), btn('Send', () => closeSheet(() => { S.sitter.told = true; refresh(); toast('Sent to Ana'); }), { kind: 'small' }))}`;
 
@@ -2586,7 +2606,7 @@ const Guide = {
           <ul>
             <li>Pairing is <b>step 2 of adding a plant</b> (Plant · Sensor · Spot · Name), right after the photo.</li>
             <li>The sensor <b>blinks</b> when your phone finds it. “How does pairing work?” explains it in plain words.</li>
-            <li>Welcome and the empty Home explain the sensor up front. Later, a plant’s <b>About</b> page can check or re-pair its sensor.</li>
+            <li>Welcome explains the sensor up front. Later, a plant’s <b>About</b> page can check or re-pair its sensor.</li>
           </ul>
           <div class="g-btns">${btn('Show pairing', () => Scenario.run('pairing'), { kind: 'small', icon: 'play', iconSize: 16 })}${btn('Pair again later', () => Scenario.run('repair'), { kind: 'small-outline' })}</div>
         </div>
