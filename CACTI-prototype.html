@@ -1331,7 +1331,7 @@ function statusBar(time, dark) {
 }
 /* The page skeleton: status bar, optional fixed head, scrolling body, optional foot, optional bottom nav. */
 function page(o) {
-  return `${statusBar(o.time || '9:31', o.dark)}${o.head || ''}<div class="scroll ${o.cls || ''}">${o.body}</div><div class="toast-anchor toast-host"></div>${o.foot ? `<div class="foot">${o.foot}</div>` : ''}${o.nav ? navBar(o.nav) : ''}`;
+  return `${statusBar(o.time || '9:31', o.dark)}${o.head || ''}<div class="scroll ${o.cls || ''}" ${o.tap ? on(o.tap) : ''}>${o.body}</div><div class="toast-anchor toast-host"></div>${o.foot ? `<div class="foot">${o.foot}</div>` : ''}${o.nav ? navBar(o.nav) : ''}`;
 }
 function topBar(right, o = {}) {
   const fn = o.back || (() => back());
@@ -1658,13 +1658,18 @@ function addPlant() {
 SCREENS.home = () => {
   if (!S.plants.length) return homeEmpty();
   const hero = homeHero();
+  /* Figma 575:4376: tapping the calm new-user Home jumps to "A few weeks later",
+   * where Ana has Mimo, Fern, Pip and Bao. The link makes that jump visible. */
+  const later = S.mode === 'new' && !hero;
   return page({
     time: S.mode === 'new' ? '9:53' : '9:30',
+    tap: later ? () => Scenario.run('thirsty') : null,
     body: `
       ${homeTop()}
       ${hero || `<p class="calm">${S.mode === 'new' ? 'Nothing to do yet.' : 'Nothing to do today.'}</p>`}
       <h3 class="label">Your plants</h3>
-      ${plantCards()}`,
+      ${plantCards()}
+      ${later ? link('Skip ahead: a few weeks later', () => Scenario.run('thirsty'), { icon: 'rotate' }) : ''}`,
     nav: 'home',
   });
 };
